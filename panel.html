@@ -1,0 +1,722 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HiRange</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light dark;
+  --surface:#fff; --page:#f9f9f9; --text:#191919; --muted:#666;
+  --grid:#e7e7e7; --axis:#c2c2c2; --border:rgba(11,11,11,.10);
+  --electric:#257de0; --magnetic:#00b894; --radio:#f47230;
+  --good:#0aac23; --warning:#fbb315; --critical:#dc3c3d;
+  font:14px/1.4 system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark) {
+  :root {
+    --surface:#191919; --page:#0b0b0b; --text:#efefef; --muted:#9c9c9c;
+    --grid:#303030; --axis:#474747; --border:rgba(255,255,255,.10);
+    --electric:#338ced; --magnetic:#00a888; --radio:#e76624;
+  }
+}
+* { box-sizing:border-box }
+[hidden] { display:none !important }
+body,h1,h2,h3,p { margin:0 }
+body { color:var(--text); background:var(--page) }
+svg { flex:none; width:18px; height:18px; fill:none; stroke:currentColor;
+      stroke-linecap:round; stroke-linejoin:round; stroke-width:1.75 }
+button,a,input { color:inherit; font:inherit; border:1px solid var(--border);
+  border-radius:9px; min-height:40px; min-width:40px; padding:0 14px; background:var(--surface) }
+button,a,.row { display:flex; align-items:center; gap:8px }
+button,a { justify-content:center; font-weight:500; cursor:pointer; text-decoration:none }
+button:hover,a:hover { border-color:var(--axis); background:var(--page) }
+:focus-visible { outline:2px solid var(--text); outline-offset:3px }
+.wrap { width:min(100% - clamp(32px,5vw,88px),1540px); margin:auto }
+header { background:var(--surface); border-bottom:1px solid var(--border) }
+header .wrap { min-height:78px; padding:14px 0; gap:16px; flex-wrap:wrap }
+h1 { font-size:24px; font-weight:660; letter-spacing:-.7px }
+.logo { background:var(--text); color:var(--surface); width:34px; height:34px;
+        border-radius:10px; padding:5px; stroke-width:2 }
+#status { font-size:13px; font-weight:500; gap:6px; margin-left:6px }
+#status svg { color:var(--warning); stroke-width:2.2 }
+#status.live svg { color:var(--good) }
+#status.error svg { color:var(--critical) }
+#demo { background:var(--page); border:1px solid var(--border); font-size:12px;
+        font-weight:550; border-radius:7px; padding:5px 9px }
+.tools { margin-left:auto; flex-wrap:wrap }
+#ranges { gap:0; border-radius:10px; background:var(--page); border:1px solid var(--border); padding:2px; margin-right:6px }
+#ranges button { padding:0 13px; background:transparent; color:var(--muted); border-color:transparent; border-radius:7px }
+#ranges button:hover { color:var(--text) }
+#ranges button[aria-pressed=true] { border-color:var(--border); color:var(--text); background:var(--surface) }
+#toggle[aria-pressed=true], #mark { background:var(--text); color:var(--surface) }
+#mark:hover { opacity:.85 }
+.notice { margin-top:14px; gap:8px; font-size:14px; overflow-wrap:anywhere }
+.notice svg { color:var(--warning) }
+#eventBar { position:relative; padding:20px 0 25px; gap:16px; flex-wrap:wrap }
+#confirmation { position:absolute; inset:auto 0 3px; display:flex; font-size:13px;
+                justify-content:center; white-space:nowrap; pointer-events:none }
+#confirmation span { overflow:hidden; text-overflow:ellipsis }
+form { flex:1 1 420px; min-width:0; max-width:620px }
+input { flex:1; min-width:0; height:43px; font-weight:400 }
+input::placeholder { color:var(--muted) }
+#mark { min-height:43px; white-space:nowrap; padding:0 17px }
+#chips { flex:1 1 auto; flex-wrap:wrap; gap:8px }
+#chips button { max-width:100%; border-radius:24px; font-size:13px; padding:0 14px; gap:7px }
+#chips span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:16ch }
+#chips svg { color:var(--muted); width:17px }
+#charts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px }
+.card, .panel { background:var(--surface); border:1px solid var(--border); border-radius:15px; min-width:0 }
+.card { padding:18px 20px 12px; container-type:inline-size }
+.card h3 { font-size:16px; font-weight:600; letter-spacing:-.25px; gap:7px }
+.card h3 svg { width:21px; height:21px; color:var(--series); stroke-width:2 }
+.family { justify-content:space-between; flex-wrap:wrap; gap:2px 6px }
+.family > span, .log, .empty, .description, .unit, time { color:var(--muted) }
+.family > span { font-size:13px }
+.readout { min-height:59px; gap:7px; align-items:baseline; padding-top:6px; position:relative }
+.value { font-size:36px; line-height:1.25; font-weight:590; letter-spacing:-1.3px;
+         font-variant-numeric:proportional-nums }
+.unit { font-size:16px; font-weight:450 }
+.maximum { color:var(--muted); font-size:12px; white-space:nowrap }
+.readout .maximum { flex:1; min-width:0 }
+.log { margin-left:auto; font-size:12px }
+canvas { display:block; width:100%; height:clamp(148px,18vh,212px); cursor:crosshair;
+         touch-action:pan-y; font-variant-numeric:tabular-nums }
+.loading { opacity:.48 }
+@media (prefers-reduced-motion:no-preference) { #view { transition:opacity .15s } }
+@container (max-width:400px) {
+  .log { max-width:86px; text-align:right; line-height:1.25; align-self:center }
+}
+@container (max-width:340px) {
+  .family { display:block }
+  .family > span { padding-left:28px }
+  .log { position:absolute; right:0; bottom:100%; max-width:none }
+  .value { font-size:32px }
+}
+#events { margin:18px 0 32px }
+h2 { font-size:18px; font-weight:600; letter-spacing:-.3px; padding:17px 20px 12px;
+     display:flex; flex-wrap:wrap; gap:4px 16px; align-items:baseline }
+h2 span { color:var(--muted); font:normal 13px/1.4 system-ui; letter-spacing:normal }
+.sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+.empty { padding:0 20px 20px; font-size:14px }
+.entry { padding:10px 16px 10px 20px; border-top:1px solid var(--grid);
+         display:grid; align-items:center; grid-template-columns:32px 132px minmax(100px,1fr) 2fr 40px; gap:12px }
+.number { border:1px solid var(--axis); border-radius:6px; text-align:center; font-size:12px; padding:3px }
+.label { font-weight:550; overflow-wrap:anywhere }
+.description span { white-space:nowrap }
+.entry button { padding:0; color:var(--muted); border-color:transparent }
+.entry button:hover { color:var(--text); border-color:var(--border) }
+time,.description,.number,#table { font-variant-numeric:tabular-nums; font-size:13px }
+#table { overflow:auto; max-height:72vh }
+table { width:100%; border-spacing:0; text-align:right; white-space:nowrap }
+td,th { padding:10px 16px; border-bottom:1px solid var(--grid) }
+th { position:sticky; top:0; background:var(--surface); font-weight:600; white-space:normal }
+td:first-child, th:first-child { text-align:left }
+tr:last-child td { border-bottom:none }
+tbody tr:hover { background:var(--page) }
+@media (max-width:1150px) {
+  header .wrap { gap:10px }
+  #ranges button { padding:0 9px }
+  .card { padding:15px 15px 10px }
+  #charts { gap:12px }
+  #eventBar { gap:10px }
+  form { flex-basis:350px }
+}
+@media (max-width:999px) {
+  #charts { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .tools, form { width:100%; max-width:none }
+  #ranges { margin-right:auto }
+  #eventBar { padding-top:14px }
+  .entry { grid-template-columns:32px 132px 1fr 40px; gap:6px 10px }
+  .entry button { grid-column:4; grid-row:1/3 }
+  .description { grid-column:2/4 }
+}
+@media (max-width:639px) {
+  #charts { grid-template-columns:minmax(0,1fr) }
+  header .wrap { padding:13px 0; gap:11px 8px }
+  h1.row { font-size:19px; gap:5px }
+  .logo { height:27px; width:27px; border-radius:8px }
+  #status { font-size:12px; gap:4px; margin-left:auto }
+  #demo { font-size:11px; padding:4px 5px }
+  .tools { justify-content:space-between }
+  #ranges { width:100% }
+  #ranges button,.tools > button,.tools > a { flex:1; padding:0 4px }
+  #mark { padding:0 11px }
+  #chips { display:grid; grid-template-columns:1fr 1fr; min-width:0 }
+  #chips button { min-width:0; padding:0 8px }
+  input { font-size:16px; padding:0 10px }
+  .entry { grid-template-columns:30px 1fr 40px; padding:12px; gap:4px 10px }
+  .entry .label, .entry .description { grid-column:2 }
+  .entry button { grid-column:3; grid-row:1/3 }
+}
+</style>
+
+<svg style="display:none" aria-hidden="true">
+<defs>
+  <g id="pulse"><path d="M1 12h5l3-9 5 18 3-9h6"/></g>
+  <g id="check"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></g>
+  <g id="warn"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4v-.3"/></g>
+  <g id="elect"><path d="M14 2 4 14h7l-1 8 10-12h-7z"/></g>
+  <g id="mag"><path d="M4 4h5v10a3 3 0 0 0 6 0V4h5v10a8 8 0 0 1-16 0zM4 9h5m6 0h5"/></g>
+  <g id="rf"><circle cx="12" cy="12" r="1.6"/><path d="M8 8a6 6 0 0 0 0 8m8-8a6 6 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/></g>
+  <g id="microwave"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M16 5v14m3-10v.2m0 3v.2M5 12q2-3 4 0t4 0"/></g>
+  <g id="washer"><rect x="4" y="2" width="16" height="20" rx="2"/><circle cx="12" cy="14" r="5"/><path d="M8 6h2m5 0h1m-9 8q2-2 5 0t5 0"/></g>
+  <g id="phone"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></g>
+  <g id="plug"><path d="M7 8v5a5 5 0 0 0 10 0V8M5 8h14M9 8V3m6 5V3m-3 15v4"/></g>
+  <g id="clock"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></g>
+  <g id="trash"><path d="M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15m-9 4v7m4-7v7"/></g>
+</defs>
+</svg>
+<header>
+  <div class="wrap row">
+    <h1 class="row"><svg class="logo" viewBox="0 0 24 24"><use href="#pulse"/></svg>HiRange</h1>
+    <div id="status" class="row" role="status"><svg viewBox="0 0 24 24"><use href="#warn"/></svg><span>Łączenie…</span></div>
+    <span id="demo" hidden>Dane symulowane</span>
+    <div class="row tools">
+      <div id="ranges" class="row" role="group" aria-label="Zakres czasu">
+        <button data-min="5" aria-pressed="true">5 min</button>
+        <button data-min="60" aria-pressed="false">1 godz.</button>
+        <button data-min="1440" aria-pressed="false">24 godz.</button>
+        <button data-min="10080" aria-pressed="false">7 dni</button>
+      </div>
+      <button id="toggle" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M10 9v11"/></svg>Tabela</button>
+      <a id="download" href="/api/export.csv" download><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Pobierz CSV</a>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <p id="notice" role="alert" class="row notice" hidden><svg viewBox="0 0 24 24"><use href="#warn"/></svg><span></span></p>
+  <div id="eventBar" class="row">
+    <form class="row">
+      <input id="label" aria-label="Nazwa zdarzenia" placeholder="Co się wydarzyło?" autocomplete="off">
+      <button id="mark"><svg viewBox="0 0 24 24"><path d="M5 21V4q4-3 8-1t7 0v10q-3 2-7 0t-8 1"/></svg>Oznacz teraz</button>
+    </form>
+    <div id="chips" class="row" aria-label="Szybkie oznaczanie"></div>
+    <p id="confirmation" role="status" aria-atomic="true"></p>
+  </div>
+  <div id="view">
+    <div id="charts"></div>
+    <p id="reading" class="sr-only" aria-live="polite" aria-atomic="true"></p>
+    <div id="table" class="panel" hidden>
+      <table aria-label="Pomiary w przedziałach czasu"><thead><tr><th>Czas</th></tr></thead><tbody></tbody></table>
+    </div>
+  </div>
+  <section id="events" class="panel">
+    <h2>Zdarzenia <span>Porównanie: 20–5 s przed zdarzeniem i 5–20 s po nim</span></h2>
+    <div id="list"></div>
+  </section>
+</main>
+<template id="card">
+  <section class="card">
+    <div class="row family"><h3 class="row"></h3><span></span></div>
+    <div class="row readout"><span class="value">–</span><span class="unit"></span><span class="maximum"></span></div>
+    <canvas tabindex="0" role="img"></canvas>
+  </section>
+</template>
+<script>
+'use strict';
+const $ = selector => document.querySelector(selector);
+function node(tag, text, cls) {
+  const item = document.createElement(tag);
+  if (text !== undefined) item.textContent = text;
+  if (cls) item.className = cls;
+  return item;
+}
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const use = document.createElementNS(svg.namespaceURI, 'use');
+  svg.setAttribute('viewBox','0 0 24 24');
+  svg.setAttribute('aria-hidden','true');
+  use.setAttribute('href','#'+name);
+  svg.append(use);
+  return svg;
+}
+const minute = 60000, day = 1440 * minute;
+const pad = n => String(n).padStart(2,'0');
+function time(ts, seconds=false) {
+  const d = new Date(ts);
+  return pad(d.getHours())+':'+pad(d.getMinutes())+(seconds ? ':'+pad(d.getSeconds()) : '');
+}
+function date(ts) {
+  const d = new Date(ts);
+  return pad(d.getDate())+'.'+pad(d.getMonth()+1);
+}
+function cursorStamp(ts) {
+  return duration>=day ? date(ts)+' '+time(ts) :
+    time(ts,true)+(width<1000 ? ','+Math.floor(ts%1000/100) : '');
+}
+function format(v, digits=3) {
+  if (v == null) return '–';
+  return String(+v.toFixed(digits)).replace('.',',');
+}
+const channels = [
+  ['Pole elektryczne','electric','elect','V/m'],
+  ['Pole magnetyczne','magnetic','mag','nT'],
+  ['Radio','radio','rf','mW/m²']
+];
+// Protocol order is low/high within each family, unlike the visual grid.
+const order = [0,2,4,1,3,5];
+let end = Date.now(), duration = 5*minute, width = 500, buckets = [], events = [];
+let cursor = null, status = {}, latest = null, recent = [], requestId = 0;
+const cards = order.map(i => {
+  const [name, series, symbol, unit] = channels[i >> 1];
+  const high = i % 2, log = i >= 4;
+  const band = log ? (high ? 'Szczytowe' : 'Średnie') :
+                     (high ? 'Wysokie częstotliwości' : 'Niskie częstotliwości');
+  const card = $('#card').content.firstElementChild.cloneNode(true);
+  card.style.setProperty('--series', 'var(--'+series+')');
+  card.querySelector('h3').append(icon(symbol), node('span', name));
+  card.querySelector('.family > span').textContent = band;
+  card.querySelector('.unit').textContent = unit;
+  if (log) card.querySelector('.readout').append(node('span','skala logarytmiczna','log'));
+  const canvas = card.querySelector('canvas');
+  canvas.setAttribute('aria-label', name+', '+band.toLowerCase()+'. Użyj strzałek w lewo i w prawo, aby odczytać wartości.');
+  $('#charts').append(card);
+  const title = name+', '+band.toLowerCase().replace('częstotliwości','cz.');
+  const th = node('th',title);
+  th.append(node('br'), unit);
+  $('thead tr').append(th);
+  return {i,canvas,log,series,unit,title,metric:i===5 ? 'hi' : 'avg',digits:log ? 3 : 1,
+          output:card.querySelector('.value'),maximum:card.querySelector('.maximum')};
+});
+
+function scale({i,log}) {
+  const convert = log ? v => Math.log10(Math.max(.001,v)) : v => v;
+  const lo = buckets.length ? convert(Math.min(...buckets.map(b=>b.lo[i]))) : log ? -3 : 0;
+  const hi = buckets.length ? convert(Math.max(...buckets.map(b=>b.hi[i]))) : 0;
+  let step = 1;
+  if (log) {
+    step = Math.max(1,Math.ceil((Math.ceil(hi)-Math.floor(lo))/3));
+  } else {
+    const target = Math.max(hi-lo, i===1 ? 10 : 20) / 3;
+    const power = 10 ** Math.floor(Math.log10(target));
+    step = power * [1,2,2.5,5,10].find(n => power*n >= target);
+    if (Math.ceil(hi/step)-Math.floor(lo/step)>3) step *= 2;
+  }
+  const intervals = log ? Math.ceil((hi-Math.floor(lo))/step) : Math.ceil(hi/step)-Math.floor(lo/step);
+  const count = Math.max(2,intervals);
+  const first = log ? Math.floor(lo) :
+    Math.max(0, Math.ceil(hi/step)-count, Math.round((lo+hi)/(2*step)-count/2)) * step;
+  const ticks = Array.from({length:count+1},(_,j)=>first+j*step);
+  return {ticks,convert};
+}
+
+function* timeTicks(start, finish) {
+  const span = finish-start;
+  if (span < day) {
+    const step = span===5*minute ? minute : 15*minute;
+    for (let ts=Math.ceil(start/step)*step; ts<=finish; ts+=step) yield ts;
+  } else {
+    // Advance on the local calendar across both daylight saving transitions.
+    const tick = new Date(start);
+    tick.setHours(0,0,0,0);
+    while (tick<=finish) {
+      if (tick>=start) yield tick.getTime();
+      tick.setHours(tick.getHours()+(span===day ? 6 : 48));
+    }
+  }
+}
+
+function maxText(bucket, card) {
+  return bucket && width>1000 && card.metric==='avg' ? 'maks. '+format(bucket.hi[card.i],card.digits) : '';
+}
+
+function draw(card, current, selected) {
+  const {canvas, i, log, metric} = card;
+  const w = canvas.clientWidth, h = canvas.clientHeight, dpr = devicePixelRatio || 1;
+  if (!w || !h) return;
+  if (canvas.width !== Math.round(w*dpr) || canvas.height !== Math.round(h*dpr)) {
+    canvas.width = Math.round(w*dpr);
+    canvas.height = Math.round(h*dpr);
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);
+  const css = getComputedStyle(canvas);
+  const color = key=>css.getPropertyValue('--'+key).trim();
+  const series = color(card.series), axis = color('axis'), muted = color('muted');
+  const grid = color('grid'), ink = color('text'), surface = color('surface');
+  const {ticks,convert} = scale(card);
+  ctx.font = '12px system-ui';
+  ctx.textBaseline = 'middle';
+  const labels = ticks.map(t=>format(log ? 10**t : t));
+  const left = card.left = Math.ceil(Math.max(...labels.map(s=>ctx.measureText(s).width)))+10;
+  const top = 17, bottom = h-29, right = w-5, start = end-duration;
+  const x = t=>left+(right-left)*(t-start)/duration;
+  const y = v=>bottom-(v-ticks[0])/(ticks.at(-1)-ticks[0])*(bottom-top);
+  const pointX = b=>Math.max(left,Math.min(right,x(b.ts+width/2)));
+  function line(a,b,c,d,stroke) {
+    ctx.beginPath();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1/dpr;
+    ctx.moveTo(a,b);
+    ctx.lineTo(c,d);
+    ctx.stroke();
+  }
+  const snap = n=>(Math.round(n*dpr)+.5)/dpr;
+  ctx.textAlign = 'right';
+  ctx.fillStyle = muted;
+  ticks.forEach((v,j)=>{
+    const yy = snap(y(v));
+    line(left,yy,right,yy,j ? grid : axis);
+    ctx.fillText(labels[j],left-10,yy);
+  });
+  ctx.textAlign = 'center';
+  const inspecting = cursor !== null && cursor >= start && cursor <= end;
+  const cx = x(cursor);
+  const labelX = Math.max(left+33,Math.min(right-39,cx));
+  let prev = -100;
+  for (const ts of timeTicks(start,end)) {
+    const xx = snap(x(ts)), tx = Math.min(w-18,xx);
+    line(xx,top,xx,bottom,grid);
+    if (tx-prev<43 || (inspecting && Math.abs(tx-labelX)<62)) continue;
+    ctx.fillText(duration>day ? date(ts) : time(ts),tx,h-10);
+    prev = tx;
+  }
+  line(snap(left),top,snap(left),bottom,axis);
+  function dot(xx,yy,r,fill) {
+    ctx.beginPath();
+    ctx.fillStyle = fill;
+    ctx.arc(xx,yy,r,0,2*Math.PI);
+    ctx.fill();
+  }
+  // Keep the lines at their event times. Recheck neighbours when a range label widens.
+  const groups = [];
+  for (const event of events) {
+    if (event.ts < start || event.ts > end) continue;
+    const xx = snap(x(event.ts));
+    line(xx,top,xx,bottom,muted);
+    let first = event.id, last = first, far = xx;
+    for (;;) {
+      const text = first===last ? String(first) : first+'–'+last;
+      const half = ctx.measureText(text).width/2;
+      const tx = Math.max(half,Math.min(w-half,(xx+far)/2));
+      const prev = groups.at(-1);
+      if (!prev || tx+half+4 <= prev.left) {
+        groups.push({text,tx,left:tx-half,first,last,far});
+        break;
+      }
+      groups.pop();
+      first = Math.min(first,prev.first);
+      last = Math.max(last,prev.last);
+      far = prev.far;
+    }
+  }
+  ctx.fillStyle = ink;
+  for (const group of groups) ctx.fillText(group.text,group.tx,7);
+  // Bridge brief missed replies visually without adding samples to empty buckets.
+  const maxGap = Math.max(width,2000);
+  for (let a=0,b; a<buckets.length; a=b) {
+    b=a+1;
+    while (b<buckets.length && buckets[b].ts-buckets[b-1].ts<=maxGap) b++;
+    function point(j,key) {
+      const row = buckets[j];
+      ctx.lineTo(pointX(row),y(convert(row[key][i])));
+    }
+    ctx.beginPath();
+    for (let j=a;j<b;j++) point(j,'hi');
+    for (let j=b-1;j>=a;j--) point(j,'lo');
+    ctx.fillStyle = series;
+    ctx.globalAlpha = .1;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    for (let j=a;j<b;j++) point(j,metric);
+    ctx.strokeStyle = series;
+    ctx.lineWidth = 2;
+    ctx.lineJoin = ctx.lineCap = 'round';
+    ctx.stroke();
+    if (b===a+1) dot(pointX(buckets[a]),y(convert(buckets[a][metric][i])),2.4,series);
+  }
+  if (inspecting) {
+    line(snap(cx),top,snap(cx),bottom,ink);
+    if (selected) {
+      const cy = y(convert(selected[metric][i]));
+      dot(cx,cy,5,surface);
+      dot(cx,cy,3.5,series);
+    }
+    ctx.fillStyle = ink;
+    ctx.beginPath();
+    ctx.roundRect(labelX-41,h-21,82,21,5);
+    ctx.fill();
+    ctx.fillStyle = surface;
+    ctx.fillText(cursorStamp(cursor),labelX,h-10);
+  }
+  const live = current && metric==='hi' ? buckets.at(-1)?.hi[i] : current?.[i+1];
+  card.output.textContent = format(inspecting ? selected?.[metric][i] : live, card.digits);
+  card.maximum.textContent = maxText(inspecting && selected,card);
+}
+
+function drawCharts() {
+  const current = status.state==='live' && latest && latest[0]===status.last_ts &&
+                  Date.now()-latest[0]<3000 ? latest : null;
+  const selected = cursor===null ? null : buckets.find(b=>b.ts<=cursor && cursor<b.ts+width);
+  for (const card of cards) draw(card,current,selected);
+}
+for (const card of cards) {
+  const el = card.canvas;
+  el.onpointermove = el.onpointerdown = e=>{
+    const f = (e.clientX-el.getBoundingClientRect().left-card.left)/(el.clientWidth-5-card.left);
+    cursor = end-duration + Math.round(duration*Math.max(0, Math.min(1,f)));
+    drawCharts();
+  };
+  function clear() { cursor=null; drawCharts(); }
+  el.onpointerleave = e=>{ if (e.pointerType==='mouse') clear(); };
+  el.onblur = el.onpointercancel = clear;
+  el.onkeydown = e=>{
+    if (e.key==='Escape') return clear();
+    if (!['ArrowLeft','ArrowRight'].includes(e.key)) return;
+    e.preventDefault();
+    cursor = Math.max(end-duration,Math.min(end,(cursor ?? end)+(e.key==='ArrowLeft' ? -width : width)));
+    drawCharts();
+    const v = card.output.textContent;
+    const reading = v==='–' ? 'Brak danych' : v+' '+card.unit+' '+card.maximum.textContent;
+    $('#reading').textContent = card.title+', '+cursorStamp(cursor)+', '+reading;
+  };
+}
+new ResizeObserver(drawCharts).observe($('#charts'));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',drawCharts);
+
+function drawTable() {
+  const selection = window.getSelection();
+  if (selection && !selection.isCollapsed && selection.containsNode($('table'),true)) return;
+  const tbody = $('tbody'), rows = document.createDocumentFragment();
+  for (const b of buckets.slice(-601).reverse()) {
+    const tr = node('tr');
+    const stamp = time(b.ts,true) + (width<1000 ? ','+String(b.ts%1000).padStart(3,'0') : '');
+    tr.append(node('td',(duration >= day ? date(b.ts)+' ' : '')+stamp));
+    for (const card of cards) {
+      const td = node('td',format(b[card.metric][card.i],card.digits));
+      const max = maxText(b,card);
+      if (max) td.append(' ',node('span',max,'maximum'));
+      tr.append(td);
+    }
+    rows.append(tr);
+  }
+  if (!buckets.length) {
+    const tr = node('tr'), td = node('td','Brak pomiarów w tym zakresie.');
+    td.colSpan = 7;
+    tr.append(td);
+    rows.append(tr);
+  }
+  tbody.replaceChildren(rows);
+}
+function rangeQuery(to, span) { return '?from='+(to-span)+'&to='+to; }
+function render() {
+  $('#download').href = '/api/export.csv'+rangeQuery(end,duration);
+  if ($('#table').hidden) drawCharts();
+  else drawTable();
+}
+$('#toggle').onclick = () => {
+  cursor = null;
+  const table = $('#table').hidden;
+  $('#toggle').setAttribute('aria-pressed',String(table));
+  $('#table').hidden = !table;
+  $('#charts').hidden = table;
+  render();
+};
+
+function notice(message='') {
+  $('#notice span').textContent = message;
+  $('#notice').hidden = !message;
+}
+async function api(url, method='GET', body) {
+  const response = await fetch('/api/'+url, {
+    method, headers: method==='GET' ? {} : {'X-Panel':'1','Content-Type':'application/json'},
+    body:JSON.stringify(body), signal:AbortSignal.timeout(6000)
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error);
+  return data;
+}
+
+const defaults = new Map([['Mikrofalówka','microwave'],['Pralka','washer'],['Telefon','phone'],['Ładowarka','plug']]);
+function drawChips() {
+  // Events are newest first. Map insertion order gives recency, the last index gives first use.
+  const first = new Map();
+  events.forEach(({label},i)=>{ if (!defaults.has(label)) first.set(label,i); });
+  const custom = [...first.keys()].slice(0,4).sort((a,b)=>first.get(b)-first.get(a));
+  const labels = [...defaults.keys(),...custom], chips = $('#chips');
+  if (labels.length===chips.children.length && labels.every((s,i)=>s===chips.children[i].textContent)) return;
+  chips.replaceChildren(...labels.map(label=>{
+    const chip = node('button');
+    chip.append(icon(defaults.get(label) || 'clock'),node('span',label));
+    chip.onclick = ()=>mark(label,Date.now());
+    return chip;
+  }));
+}
+function drawEvents() {
+  drawChips();
+  const rows = events.map(e=>{
+    const row = node('div',undefined,'entry'), result = node('div',undefined,'description');
+    const del = node('button');
+    del.setAttribute('aria-label','Usuń zdarzenie numer '+e.id);
+    del.append(icon('trash'));
+    del.onclick = async ()=>{
+      if (!confirm('Usunąć zdarzenie numer '+e.id+'?')) return;
+      try {
+        await api('events/'+e.id,'DELETE');
+        await loadEvents();
+      } catch { notice('Nie udało się usunąć zdarzenia. Spróbuj ponownie.'); }
+    };
+    if (e.pending) result.textContent = 'Zbieram dane…';
+    else {
+      for (const {i,title,unit} of cards) {
+        const c = e.channels[i];
+        if (c.changed) {
+          const change = node('div',title+' ');
+          change.append(node('span',format(c.before,4)+' → '+format(c.after,4)+' '+unit));
+          result.append(change);
+        }
+      }
+      if (!result.childElementCount) result.textContent = e.channels[0].before==null || e.channels[0].after==null
+        ? 'Za mało danych do porównania' : 'Bez wyraźnej zmiany';
+    }
+    row.append(node('span',e.id,'number'),node('time',date(e.ts)+' · '+time(e.ts,true)),
+               node('span',e.label,'label'),result,del);
+    return row;
+  });
+  if (!rows.length) rows.push(node('p','Oznacz pierwsze zdarzenie, aby porównać pomiary przed nim i po nim.','empty'));
+  $('#list').replaceChildren(...rows);
+}
+let eventRequest = 0;
+async function loadEvents() {
+  const id = ++eventRequest;
+  const data = await api('events');
+  if (id !== eventRequest || JSON.stringify(data)===JSON.stringify(events)) return;
+  events = data;
+  drawEvents();
+  drawCharts();
+}
+let confirmationTimer;
+async function mark(label,ts) {
+  label = label.trim();
+  if (!label || Array.from(label).length>80) {
+    notice('Wpisz nazwę o długości od 1 do 80 znaków.');
+    return false;
+  }
+  try {
+    const event = await api('events','POST',{ts,label});
+    eventRequest++;
+    events.unshift(event);
+    drawEvents();
+    drawCharts();
+    notice();
+    const confirmation = $('#confirmation');
+    confirmation.replaceChildren(node('span','Oznaczono: '+event.label),', '+time(event.ts,true));
+    clearTimeout(confirmationTimer);
+    confirmationTimer = setTimeout(()=>confirmation.replaceChildren(),5000);
+    return true;
+  } catch {
+    notice('Nie udało się oznaczyć zdarzenia. Spróbuj ponownie.');
+    return false;
+  }
+}
+$('form').onsubmit = async e=>{
+  e.preventDefault();
+  const label = $('#label').value;
+  if (await mark(label,Date.now()) && $('#label').value===label) $('#label').value='';
+};
+
+// During range requests keep live samples so that the response cannot erase newer data.
+let through = 0, wanted = duration, loaded = false;
+function merge(rows) {
+  for (const [ts,...v] of rows) {
+    if (ts <= through || ts > end) continue;
+    through = ts;
+    const t = Math.floor(ts/width)*width, last = buckets.at(-1);
+    if (!last || last.ts !== t) {
+      buckets.push({ts:t,n:1,lo:v.slice(),avg:v.slice(),hi:v.slice()});
+    } else {
+      last.n++;
+      v.forEach((value,i)=>{
+        last.lo[i] = Math.min(value,last.lo[i]);
+        last.avg[i] += (value-last.avg[i])/last.n;
+        last.hi[i] = Math.max(value,last.hi[i]);
+      });
+    }
+  }
+  while (buckets.length && buckets[0].ts+width<=end-duration) buckets.shift();
+}
+async function loadRange(span) {
+  const id = ++requestId, to = end;
+  wanted = span;
+  $('#view').classList.add('loading');
+  for (const button of $('#ranges').children) {
+    button.setAttribute('aria-pressed',String(+button.dataset.min*minute===span));
+  }
+  try {
+    const data = await api('history'+rangeQuery(to,span));
+    if (id!==requestId) return;
+    buckets = data.buckets;
+    width = data.bucket_ms;
+    duration = span;
+    through = to;
+    merge(recent);
+    loaded = true;
+    notice();
+    render();
+  } catch {
+    if (id===requestId) {
+      loaded = false;
+      notice('Nie udało się pobrać historii. Ponawiam próbę…');
+    }
+  } finally {
+    if (id===requestId) $('#view').classList.remove('loading');
+  }
+}
+for (const button of $('#ranges').children) button.onclick = ()=>{
+  cursor = null;
+  loadRange(+button.dataset.min*minute);
+};
+
+function showStatus(s) {
+  status = s;
+  if (s.demo) $('#demo').hidden = false;
+  const live = s.state==='live', warn = ['busy','searching','no_reply'].includes(s.state);
+  $('#status').className = 'row '+(live ? 'live' : warn ? '' : 'error');
+  $('#status use').setAttribute('href',live ? '#check' : '#warn');
+  if ($('#status span').textContent!==s.message) $('#status span').textContent = s.message;
+}
+
+let lastPoll = 0, lastEvents = 0, demo;
+async function poll() {
+  try {
+    const now = Date.now(), reset = now < lastPoll || now-lastPoll > 30000;
+    const since = reset ? now-3000 : latest?.[0] ?? now-3000;
+    const data = await api('live?since='+since), s = data.status;
+    if (demo !== undefined && s.demo !== demo) return location.reload();
+    demo = s.demo;
+    const samples = data.samples.filter(row=>row[0]<=s.last_ts);
+    if (reset || (latest && s.last_ts<latest[0])) {
+      recent = [];
+      latest = null;
+      loaded = false;
+    }
+    lastPoll = now;
+    showStatus(s);
+    if (samples.length) {
+      recent = recent.concat(samples).slice(-1000);
+      latest = samples.at(-1);
+    }
+    if (s.state==='live') end = Date.now();
+    else if (!loaded || s.last_ts>end) end = Math.min(Date.now(),s.last_ts || Date.now());
+    if (!loaded) await loadRange(wanted);
+    else {
+      merge(samples);
+      render();
+    }
+    if (s.state!=='storage_error' && (now-lastEvents > 30000 || events.some(e=>e.pending && now>=e.ts+20000))) {
+      await loadEvents();
+      lastEvents = now;
+    }
+  } catch {
+    showStatus({state:'error',message:'Brak połączenia. Sprawdź, czy panel jest uruchomiony.'});
+    drawCharts();
+  }
+  setTimeout(poll,400);
+}
+drawEvents();
+poll();
+</script>
+</html>
