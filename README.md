@@ -28,3 +28,7 @@ uv run --no-project --with pyserial python -m unittest test_panel
 ## Źródła
 
 Ramki protokołu i wzór dla radia: [kkettinger/milerd-hirange-cli](https://github.com/kkettinger/milerd-hirange-cli), licencja MIT w [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Licencja
+
+[MIT](LICENSE)
